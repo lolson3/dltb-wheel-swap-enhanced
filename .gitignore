@@ -1,4 +1,7 @@
+# Local game archives and bulk extracts
 /vanilla/
 /modified/
+
+# Generated packages
 /builds/
 *.pak
