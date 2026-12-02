@@ -4,15 +4,21 @@ Hold a wheel button, highlight an item, and release the button to equip it. The 
 
 ## Install
 
-1. Build the mod from your local game installation using the instructions below.
-2. Close the game. In Steam, open **Manage → Browse local files** and go to `ph_ft\source`.
-3. Copy `data2.pak` into that folder. If the name is already in use, give this mod the next available numbered name in the sequence, such as `data3.pak`.
+1. Extract `install-wse.bat` from the download and close the game.
+2. In Steam, open **Manage → Browse local files** for Dying Light: The Beast.
+3. Move `install-wse.bat` into the **Dying Light The Beast** folder that contains `ph_ft`. Double-click it there and enter `1` to install.
+
+The installer checks for the game executable before opening the menu. If the check fails, move the BAT to the folder Steam opens.
+
+The installer builds the PAK from your copy of `data0.pak`, uses the first free slot from `data2.pak` through `data7.pak`, and backs up the original DLL under `ph_ft\wheel-swap-enhanced` before installing the movement patch. It supports Steam build `26402545`.
 
 Mods that replace `gui/hud_pc/quick_select_wheel_pc.gui` need their changes merged to work together.
 
-### Movement patch
+If you installed a previous version manually, remove its wheel PAK and restore the stock DLL before running the installer.
 
-If you built with `-IncludeMovement`, close the game and back up the original `gamedll_ph_x64_rwdi.dll` outside the game folder. Copy the generated DLL from `builds\native` into `ph_ft\work\bin\x64`. Install the PAK alongside it for the camera lock.
+## Uninstall
+
+Close the game, run `install-wse.bat` from the game folder, and enter `2` to uninstall. The installer removes its PAK and restores the backed-up DLL. To reinstall, choose `2` first.
 
 ## Controls
 
@@ -34,8 +40,10 @@ powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Build-Mod.ps1 -GameP
 
 The builder reads the wheel from your copy of `ph_ft\source\data0.pak`, applies the [wheel patch](mod/quick-select-nodes.json), and writes the result to `builds\data2.pak`. With `-IncludeMovement` it also checks the DLL for the supported Steam build `26402545` and writes a locally patched copy to `builds\native`. The build reads the installation and writes its outputs to the repository's `builds/` folder.
 
-The project includes the patch and build scripts. Build output contains locally generated game files, so distribute the patch source. To build only the PAK from a standalone stock archive, use `-SourcePak "C:\path\to\data0.pak"` in place of `-GamePath`. Use `-Slowdown 0` to test with no slowdown requested.
+To build only the PAK from a standalone stock archive, use `-SourcePak "C:\path\to\data0.pak"` in place of `-GamePath`. Use `-Slowdown 0` to test with no slowdown requested.
 
-## Uninstall
+Run `Build-Installer.ps1` from the source checkout to package the patch sources inside `install-wse.bat` and create the two-file installer ZIP in `builds/`.
 
-Close the game and remove the mod's PAK from `ph_ft\source`. Use the filename you chose during installation. If you installed the movement patch, restore the stock DLL you backed up or use Steam's game-file verification to restore it.
+### Manual installation
+
+With the game closed, copy the generated PAK into `ph_ft\source` under a free numbered slot. If you built with `-IncludeMovement`, back up the original `gamedll_ph_x64_rwdi.dll`, then copy the generated DLL into `ph_ft\work\bin\x64`. To remove a manual installation, delete the PAK you copied and restore the backed-up DLL.

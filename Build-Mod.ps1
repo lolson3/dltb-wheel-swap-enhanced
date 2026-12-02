@@ -4,6 +4,8 @@ param(
 
     [string]$SourcePak,
 
+    [string]$OutputDirectory,
+
     [switch]$IncludeMovement,
 
     [ValidateRange(0.0, 0.99)]
@@ -11,6 +13,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'builds' }
+$buildFolder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if ($GamePath -and $SourcePak) { throw 'Specify either -GamePath or -SourcePak.' }
 if ($IncludeMovement -and -not $GamePath) { throw '-IncludeMovement requires -GamePath.' }
 if ($GamePath) {
@@ -86,9 +90,8 @@ $wheel = Apply-WheelPatch $originalWheel
 $null = $wheel | ConvertFrom-Json
 if ($IncludeMovement) {
     $gameDll = Join-Path $gameRoot 'ph_ft/work/bin/x64/gamedll_ph_x64_rwdi.dll'
-    & (Join-Path $PSScriptRoot 'Build-MovementPatch.ps1') -GameDll $gameDll
+    & (Join-Path $PSScriptRoot 'Build-MovementPatch.ps1') -GameDll $gameDll -OutputDirectory (Join-Path $buildFolder 'native')
 }
-$buildFolder = Join-Path $PSScriptRoot 'builds'
 $null = [IO.Directory]::CreateDirectory($buildFolder)
 $pakPath = Join-Path $buildFolder 'data2.pak'
 $pendingPak = "$pakPath.$([guid]::NewGuid().ToString('N')).tmp"

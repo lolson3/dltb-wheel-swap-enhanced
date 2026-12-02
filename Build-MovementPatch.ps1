@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [string]$GameDll
+    [string]$GameDll,
+
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +39,8 @@ if ($actualHash -eq $supportedHash) {
     }
 }
 
-$outputFolder = Join-Path $PSScriptRoot 'builds/native'
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'builds/native' }
+$outputFolder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 $null = [IO.Directory]::CreateDirectory($outputFolder)
 $outputPath = Join-Path $outputFolder 'gamedll_ph_x64_rwdi.dll'
 if ($source -eq $outputPath) { throw 'Use the original game DLL as the input.' }
