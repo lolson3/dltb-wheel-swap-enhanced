@@ -29,17 +29,25 @@ function Copy-WheelPatch {
         throw 'The archived quick-select graph has changed. Review the patch against this game version.'
     }
 
-    # Copy the added nodes and the two changed connections from the checked-in wheel.
+    # Copy the added nodes and changed connections from the checked-in wheel.
     $graphStart = [regex]::Escape('"type":"CActionGraphSymbolData","uuid":"{84fe2625-00d1-40a0-b378-39580092b978}","hash":"","nodes":[')
     $firstOriginalNode = [regex]::Escape('{"type":"CChangeHudGroupState","id":43,')
     $addedNodes = '(?s)' + $graphStart + '.*?(?=' + $firstOriginalNode + ')'
+    $visibilityConnection = [regex]::Escape('"type":"CActionOnFieldChanged","id":23,"Next":') + '\d+'
     $inputConnection = [regex]::Escape('"type":"CActionOnInput","id":40,"Next":') + '\d+'
     $slowdownConnection = [regex]::Escape('"type":"CActionMultiplyFloat","id":221,"Value1":{"src_node":9,"src_prop":"Value","value":"0.000000"},"Value2":') + '\{[^{}]+\}'
 
-    foreach ($connection in $addedNodes, $inputConnection, $slowdownConnection) {
+    foreach ($connection in $addedNodes, $visibilityConnection, $inputConnection, $slowdownConnection) {
         $archivedMatch = Get-UniqueMatch $Original $connection
         $patchedMatch = Get-UniqueMatch $Patched $connection
         $Original = $Original.Remove($archivedMatch.Index, $archivedMatch.Length).Insert($archivedMatch.Index, $patchedMatch.Value)
+    }
+
+    # Remove the two components so the shared wheel cannot register either Player input blocker.
+    foreach ($blockerId in 'ab3401a9-8cfd-4ef5-abfe-81c942c67ce7', 'b6efa35b-a969-42cb-bdd5-5fe8f02e7566') {
+        $blocker = ',{"class":"gui::CInputTargetBlockerComponent","uuid":"{' + $blockerId + '}","InputTargetType":"Player"}'
+        $null = Get-UniqueMatch $Original ([regex]::Escape($blocker))
+        $Original = $Original.Replace($blocker, '')
     }
     $Original
 }
