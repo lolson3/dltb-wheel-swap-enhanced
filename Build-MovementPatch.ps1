@@ -14,23 +14,26 @@ try {
 finally { $hashAlgorithm.Dispose() }
 
 $supportedHash = '4F421509F28881C4DD8A744C06D5CCAB28017422224809814EEAEF127DD075A1'
-if ($actualHash -ne $supportedHash) {
+$patchedHash = '99338CD2D4EF018BBA7E54617FE9D2760BC7D8DC9C7687B06E01D4CC35728E1A'
+if ($actualHash -ne $supportedHash -and $actualHash -ne $patchedHash) {
     throw "Unsupported game DLL (SHA-256 $actualHash). Build from the supported stock DLL."
 }
 
 # Skip the wheel controller's broad input suppression on open and its matching release on close.
 # The separate native selection-button handling and the rest of the wheel lifecycle stay intact.
-$callSites = @(
-    @{ Offset = 0x01B14149; Expected = 'E8-52-D7-25-FF' }
-    @{ Offset = 0x01A71FE9; Expected = 'E8-B2-F8-2F-FF' }
-)
-foreach ($call in $callSites) {
-    $offset = $call.Offset
-    if ([BitConverter]::ToString($original, $offset, 5) -ne $call.Expected) {
-        throw ('Unexpected wheel controller instructions at file offset 0x{0:X}.' -f $offset)
-    }
-    for ($index = $offset; $index -lt $offset + 5; $index++) {
-        $original[$index] = 0x90
+if ($actualHash -eq $supportedHash) {
+    $callSites = @(
+        @{ Offset = 0x01B14149; Expected = 'E8-52-D7-25-FF' }
+        @{ Offset = 0x01A71FE9; Expected = 'E8-B2-F8-2F-FF' }
+    )
+    foreach ($call in $callSites) {
+        $offset = $call.Offset
+        if ([BitConverter]::ToString($original, $offset, 5) -ne $call.Expected) {
+            throw ('Unexpected wheel controller instructions at file offset 0x{0:X}.' -f $offset)
+        }
+        for ($index = $offset; $index -lt $offset + 5; $index++) {
+            $original[$index] = 0x90
+        }
     }
 }
 
