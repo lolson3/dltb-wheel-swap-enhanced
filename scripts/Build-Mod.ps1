@@ -13,7 +13,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'builds' }
+$projectRoot = Split-Path -Parent $PSScriptRoot
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $projectRoot 'builds' }
 $buildFolder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if ($GamePath -and $SourcePak) { throw 'Specify either -GamePath or -SourcePak.' }
 if ($IncludeMovement -and -not $GamePath) { throw '-IncludeMovement requires -GamePath.' }
@@ -21,7 +22,7 @@ if ($GamePath) {
     $gameRoot = (Resolve-Path -LiteralPath $GamePath).ProviderPath
     $SourcePak = Join-Path $gameRoot 'ph_ft/source/data0.pak'
 } elseif (-not $SourcePak) {
-    $SourcePak = Join-Path $PSScriptRoot 'vanilla/data0.pak'
+    $SourcePak = Join-Path $projectRoot 'vanilla/data0.pak'
     if (-not (Test-Path -LiteralPath $SourcePak -PathType Leaf)) {
         throw 'Specify -GamePath with the game installation folder, or -SourcePak with a stock data0.pak.'
     }
@@ -49,7 +50,7 @@ function Apply-WheelPatch {
         throw 'The archived quick-select graph has changed. Review the patch against this game version.'
     }
 
-    $patchPath = Join-Path $PSScriptRoot 'mod/quick-select-nodes.json'
+    $patchPath = Join-Path $projectRoot 'src/wheel/quick-select-nodes.json'
     $nodeJson = [IO.File]::ReadAllText($patchPath).Trim() -replace '\r?\n[ \t]*', ''
     $slowdownValue = $Slowdown.ToString('0.000000', [Globalization.CultureInfo]::InvariantCulture)
     $nodeJson = Replace-WheelText $nodeJson '"Value on True":{"value":"0.700000"}' `

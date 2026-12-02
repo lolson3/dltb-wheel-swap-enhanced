@@ -39,7 +39,7 @@ if ($actualHash -eq $supportedHash) {
     }
 }
 
-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'builds/native' }
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'builds/native' }
 $outputFolder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 $null = [IO.Directory]::CreateDirectory($outputFolder)
 $outputPath = Join-Path $outputFolder 'gamedll_ph_x64_rwdi.dll'

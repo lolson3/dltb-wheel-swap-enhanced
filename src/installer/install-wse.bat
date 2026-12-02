@@ -92,15 +92,18 @@ $workFolder = Join-Path ([IO.Path]::GetTempPath()) ('wheel-swap-' + [guid]::NewG
 $null = [IO.Directory]::CreateDirectory($workFolder)
 $builtPak = Join-Path $workFolder 'data2.pak'
 $builtDll = Join-Path $workFolder "native/$dllName"
-$wheelBuilder = Join-Path $workFolder 'Build-Mod.ps1'
-$movementBuilder = Join-Path $workFolder 'Build-MovementPatch.ps1'
-$patchFolder = Join-Path $workFolder 'mod'
+$scriptFolder = Join-Path $workFolder 'scripts'
+$wheelBuilder = Join-Path $scriptFolder 'Build-Mod.ps1'
+$movementBuilder = Join-Path $scriptFolder 'Build-MovementPatch.ps1'
+$sourceFolderInBuild = Join-Path $workFolder 'src'
+$patchFolder = Join-Path $sourceFolderInBuild 'wheel'
 $wheelNodes = Join-Path $patchFolder 'quick-select-nodes.json'
 $stateCreated = $false
 $dllInstalled = $false
 $pakInstalled = $false
 
 try {
+    $null = [IO.Directory]::CreateDirectory($scriptFolder)
     $null = [IO.Directory]::CreateDirectory($patchFolder)
     [IO.File]::WriteAllText($wheelBuilder, $parts[2])
     [IO.File]::WriteAllText($movementBuilder, $parts[3])
@@ -147,7 +150,9 @@ finally {
     [IO.File]::Delete($wheelBuilder)
     [IO.File]::Delete($movementBuilder)
     [IO.File]::Delete($wheelNodes)
+    if ([IO.Directory]::Exists($scriptFolder)) { [IO.Directory]::Delete($scriptFolder) }
     if ([IO.Directory]::Exists($patchFolder)) { [IO.Directory]::Delete($patchFolder) }
+    if ([IO.Directory]::Exists($sourceFolderInBuild)) { [IO.Directory]::Delete($sourceFolderInBuild) }
     $nativeFolder = Join-Path $workFolder 'native'
     if ([IO.Directory]::Exists($nativeFolder)) { [IO.Directory]::Delete($nativeFolder) }
     [IO.Directory]::Delete($workFolder)

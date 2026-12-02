@@ -30,19 +30,38 @@ Close the game, run `install-wse.bat` from the game folder, and enter `2` to uni
 
 Quick taps still cycle through equipped items. Use the normal cancel control to close a wheel and keep your current selection.
 
-## Build from source
+## Development
+
+| Path | Contents |
+| --- | --- |
+| [`src/installer/`](src/installer/) | Batch installer template |
+| [`src/wheel/`](src/wheel/) | Wheel graph patch |
+| [`scripts/`](scripts/) | Wheel, movement, and release builders |
+| `builds/` | Local build output and release ZIP |
+
+Original game archives in `vanilla/`, local extracts in `modified/`, and generated files in `builds/` are ignored by Git.
+
+### Build the release ZIP
+
+Run this from the repository root in PowerShell. The release build embeds the patch sources in the BAT and bundles it with the player instructions.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Build-Installer.ps1
+```
+
+The output is `builds/Wheel Swap Enhanced - Installer.zip`.
+
+### Build the mod files
 
 From the repository root, run this command in PowerShell with the game folder from Steam's **Browse local files**. Omit `-IncludeMovement` to build the wheel PAK on its own.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Build-Mod.ps1 -GamePath "C:\path\to\Dying Light The Beast" -IncludeMovement
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Build-Mod.ps1 -GamePath "C:\path\to\Dying Light The Beast" -IncludeMovement
 ```
 
-The builder reads the wheel from your copy of `ph_ft\source\data0.pak`, applies the [wheel patch](mod/quick-select-nodes.json), and writes the result to `builds\data2.pak`. With `-IncludeMovement` it also checks the DLL for the supported Steam build `26402545` and writes a locally patched copy to `builds\native`. The build reads the installation and writes its outputs to the repository's `builds/` folder.
+The builder reads the wheel from your copy of `ph_ft\source\data0.pak`, applies the [wheel patch](src/wheel/quick-select-nodes.json), and writes the result to `builds\data2.pak`. With `-IncludeMovement` it also checks the DLL for the supported Steam build `26402545` and writes a locally patched copy to `builds\native`.
 
 To build only the PAK from a standalone stock archive, use `-SourcePak "C:\path\to\data0.pak"` in place of `-GamePath`. Use `-Slowdown 0` to test with no slowdown requested.
-
-Run `Build-Installer.ps1` from the source checkout to package the patch sources inside `install-wse.bat` and create the two-file installer ZIP in `builds/`.
 
 ### Manual installation
 
