@@ -19,10 +19,7 @@ foreach ($section in $payloads.Keys) {
 }
 $installer = ($installer + "`n") -replace '\r?\n', "`r`n"
 
-$readme = [IO.File]::ReadAllText((Join-Path $projectRoot 'README.md'))
-$development = $readme.IndexOf("`n## Development", [StringComparison]::Ordinal)
-if ($development -lt 0) { throw 'Could not find the Development heading in README.md.' }
-$releaseReadme = $readme.Substring(0, $development).TrimEnd() + "`n"
+$releaseReadme = [IO.File]::ReadAllText((Join-Path $projectRoot 'docs/Legacy-Install.md')).TrimEnd() + "`n"
 
 $buildFolder = Join-Path $projectRoot 'builds'
 $null = [IO.Directory]::CreateDirectory($buildFolder)

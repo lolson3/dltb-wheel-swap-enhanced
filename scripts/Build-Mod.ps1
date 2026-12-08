@@ -8,6 +8,9 @@ param(
 
     [switch]$IncludeMovement,
 
+    [ValidateSet('Legacy', 'Tap', 'Instant')]
+    [string]$WheelMode = 'Legacy',
+
     [ValidateRange(0.0, 0.99)]
     [double]$Slowdown = 0.70
 )
@@ -51,18 +54,33 @@ function Apply-WheelPatch {
     }
 
     $patchPath = Join-Path $projectRoot 'src/wheel/quick-select-nodes.json'
-    $nodeJson = [IO.File]::ReadAllText($patchPath).Trim() -replace '\r?\n[ \t]*', ''
+    $nodes = [IO.File]::ReadAllText($patchPath) | ConvertFrom-Json
     $slowdownValue = $Slowdown.ToString('0.000000', [Globalization.CultureInfo]::InvariantCulture)
-    $nodeJson = Replace-WheelText $nodeJson '"Value on True":{"value":"0.700000"}' `
-        ('"Value on True":{"value":"' + $slowdownValue + '"}')
+    ($nodes | Where-Object id -EQ 317).'Value on True'.value = $slowdownValue
+    if ($WheelMode -eq 'Tap') {
+        ($nodes | Where-Object id -EQ 314).Duration.value = '0.100000'
+    } elseif ($WheelMode -eq 'Instant') {
+        # Press opens through the existing eligibility checks. Release uses the same close path.
+        ($nodes | Where-Object id -EQ 313).True = 324
+        ($nodes | Where-Object id -EQ 310).False = 318
+        ($nodes | Where-Object id -EQ 328).False = 230
+        $nodes = $nodes | Where-Object { $_.id -notin 311, 314, 323, 329 }
+    }
+    $nodeJson = ConvertTo-Json -InputObject @($nodes) -Compress -Depth 10
     $graphStart = '"type":"CActionGraphSymbolData","uuid":"{84fe2625-00d1-40a0-b378-39580092b978}","hash":"","nodes":['
     $Original = Replace-WheelText $Original $graphStart ($graphStart + $nodeJson.Trim('[', ']') + ',')
 
-    # Route visibility through the camera lock, and input through the release handler.
+    # Route visibility through the camera lock and input through the tap/hold handler.
     $visibility = '"type":"CActionOnFieldChanged","id":23,"Next":'
     $Original = Replace-WheelText $Original ($visibility + '24,') ($visibility + '319,')
     $input = '"type":"CActionOnInput","id":40,"Next":'
     $Original = Replace-WheelText $Original ($input + '230,') ($input + '309,')
+
+    # Changes to wheel availability can close a wheel but must not bypass the hold timer.
+    $allowOpen = '"type":"CActionOnFieldChanged","id":27,"Next":'
+    $Original = Replace-WheelText $Original ($allowOpen + '230,') ($allowOpen + '327,')
+    $hudGroup = '"type":"CActionBranch","id":145,"Condition":{"src_node":301,"src_prop":"Value","value":"1"},"False":'
+    $Original = Replace-WheelText $Original ($hudGroup + '230,') ($hudGroup + '327,')
     $multiplier = '"type":"CActionMultiplyFloat","id":221,"Value1":{"src_node":9,"src_prop":"Value","value":"0.000000"},"Value2":'
     $Original = Replace-WheelText $Original ($multiplier + '{"value":"0.950000"}') `
         ($multiplier + '{"src_node":317,"src_prop":"Result","value":"0.950000"}')
@@ -75,20 +93,62 @@ function Apply-WheelPatch {
     $Original
 }
 
-$entryName = 'gui/hud_pc/quick_select_wheel_pc.gui'
-$sourceArchive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $SourcePak).ProviderPath)
-try {
-    $entry = $sourceArchive.GetEntry($entryName)
-    if ($null -eq $entry) { throw "$entryName is missing from $SourcePak" }
-    $reader = [IO.StreamReader]::new($entry.Open())
-    try { $originalWheel = $reader.ReadToEnd() }
+function Read-PakEntryText {
+    param($Archive, [string]$Name, [Text.Encoding]$Encoding, [bool]$DetectBom)
+
+    $entry = $Archive.GetEntry($Name)
+    if ($null -eq $entry) { throw "$Name is missing from $SourcePak" }
+    $reader = [IO.StreamReader]::new($entry.Open(), $Encoding, $DetectBom)
+    try { $reader.ReadToEnd() }
     finally { $reader.Dispose() }
 }
-finally { $sourceArchive.Dispose() }
-$wheel = Apply-WheelPatch $originalWheel
 
-# Validate the payload without rewriting the game's JSON.
-$null = $wheel | ConvertFrom-Json
+function Edit-TapBindings {
+    param([string]$Text, [string]$Actions, [bool]$Keyboard)
+
+    $pattern = '(?m)^(?<prefix>[ \t]*AddAction\(' + $Actions +
+        '[ \t]*,[^\r\n]+?TapTime\()0\.21(?<suffix>\)[^\r\n]*(?:\r?\n|\z))'
+    if ([regex]::Matches($Text, $pattern).Count -ne 3) {
+        throw 'The stock quick-cycle bindings have changed. Review the input scripts for this game version.'
+    }
+    if ($WheelMode -eq 'Tap') {
+        return [regex]::Replace($Text, $pattern, '${prefix}0.10${suffix}')
+    }
+
+    $Text = [regex]::Replace($Text, $pattern, '')
+    if ($Keyboard) {
+        # Keep the GUI wheel actions in their rebindable groups after removing the cycle actions.
+        $layout = '(?m)^[ \t]*Action\(' + $Actions + '\);[ \t]*(?:\r?\n|\z)'
+        if ([regex]::Matches($Text, $layout).Count -ne 3) { throw 'The stock keyboard wheel groups have changed.' }
+        return [regex]::Replace($Text, $layout, '')
+    }
+    [regex]::Replace($Text, '(?m)^([ \t]*Action\()_ACTION_CONSUMABLE_NEXT(?=,)', '${1}_ACTION_GUI_WHEEL_UP')
+}
+
+$entryName = 'gui/hud_pc/quick_select_wheel_pc.gui'
+$encoding = [Text.UTF8Encoding]::new($false)
+$payload = [ordered]@{}
+$sourceArchive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $SourcePak).ProviderPath)
+try {
+    $wheel = Apply-WheelPatch (Read-PakEntryText $sourceArchive $entryName $encoding $true)
+    $null = $wheel | ConvertFrom-Json
+    $payload[$entryName] = $encoding.GetBytes($wheel)
+
+    if ($WheelMode -ne 'Legacy') {
+        # Use a byte-preserving encoding for the input scripts and edit only the wheel bindings.
+        $scriptEncoding = [Text.Encoding]::GetEncoding(28591)
+        $keyboard = 'scripts/inputs/inputs_keyboard.scr'
+        $controller = 'scripts/inputs/inputs_pad.scr'
+        $keyboardText = Read-PakEntryText $sourceArchive $keyboard $scriptEncoding $false
+        $controllerText = Read-PakEntryText $sourceArchive $controller $scriptEncoding $false
+        $keyboardActions = '_ACTION_(?:WEAPON_NEXT|EQUIPEMENT_NEXT_ADDITIONAL|CONSUMABLE_NEXT)'
+        $controllerActions = '_ACTION_(?:WEAPON_NEXT|EQUIPEMENT_NEXT|CONSUMABLE_NEXT)'
+        $payload[$keyboard] = $scriptEncoding.GetBytes((Edit-TapBindings $keyboardText $keyboardActions $true))
+        $payload[$controller] = $scriptEncoding.GetBytes((Edit-TapBindings $controllerText $controllerActions $false))
+    }
+}
+finally { $sourceArchive.Dispose() }
+
 if ($IncludeMovement) {
     $gameDll = Join-Path $gameRoot 'ph_ft/work/bin/x64/gamedll_ph_x64_rwdi.dll'
     & (Join-Path $PSScriptRoot 'Build-MovementPatch.ps1') -GameDll $gameDll -OutputDirectory (Join-Path $buildFolder 'native')
@@ -96,15 +156,15 @@ if ($IncludeMovement) {
 $null = [IO.Directory]::CreateDirectory($buildFolder)
 $pakPath = Join-Path $buildFolder 'data2.pak'
 $pendingPak = "$pakPath.$([guid]::NewGuid().ToString('N')).tmp"
-$encoding = [Text.UTF8Encoding]::new($false)
-
 try {
     $archive = [IO.Compression.ZipFile]::Open($pendingPak, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        $entry = $archive.CreateEntry($entryName, [IO.Compression.CompressionLevel]::Optimal)
-        $writer = [IO.StreamWriter]::new($entry.Open(), $encoding)
-        try { $writer.Write($wheel) }
-        finally { $writer.Dispose() }
+        foreach ($name in $payload.Keys) {
+            $entry = $archive.CreateEntry($name, [IO.Compression.CompressionLevel]::Optimal)
+            $stream = $entry.Open()
+            try { $stream.Write($payload[$name], 0, $payload[$name].Length) }
+            finally { $stream.Dispose() }
+        }
     }
     finally { $archive.Dispose() }
     Move-Item -LiteralPath $pendingPak -Destination $pakPath -Force
